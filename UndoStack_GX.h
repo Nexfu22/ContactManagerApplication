@@ -1,6 +1,7 @@
 #pragma once
 #include <stack>
 #include <string>
+#include <vector>
 
 using namespace std;
 
@@ -18,7 +19,7 @@ struct UndoAction_GX
     string email;
 };
 
-// Wrapper around std::stack for O(1) push, pop, and empty checks.
+// Wrapper around std::stack. Push, pop, and empty checks are O(1).
 class UndoStack_GX
 {
 private:
@@ -50,5 +51,36 @@ public:
     int getSize() const
     {
         return static_cast<int>(actions.size());
+    }
+
+    // After a contact is updated, its newest ADD record must follow the new data,
+    // otherwise Undo would look for the old phone number.
+    // Time Complexity: O(S), where S is the stack size (not part of the O(1) undo itself).
+    void updateLatestAdd(const string& oldPhone, const string& name,
+                         const string& phone, const string& email)
+    {
+        vector<UndoAction_GX> popped;
+
+        while (!actions.empty())
+        {
+            UndoAction_GX action = actions.top();
+            actions.pop();
+
+            if (action.phone == oldPhone)
+            {
+                if (action.type == ActionType_GX::ADD)
+                {
+                    action.name = name;
+                    action.phone = phone;
+                    action.email = email;
+                }
+                popped.push_back(action);
+                break;
+            }
+            popped.push_back(action);
+        }
+
+        for (auto it = popped.rbegin(); it != popped.rend(); ++it)
+            actions.push(*it);
     }
 };

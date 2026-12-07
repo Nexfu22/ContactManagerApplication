@@ -11,5 +11,8 @@ add_executable(ContactManagerApplication
     DoublyLinkedList_GX.h
     BST_GX.h
     HashTable_GX.h
+    Trie_GX.h
+    UndoStack_GX.h
+    RecentlyViewedQueue_GX.h
     ContactManager_GX.h
 )

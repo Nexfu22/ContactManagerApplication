@@ -1,10 +1,9 @@
 #pragma once
 #include <iostream>
 #include <string>
+#include "Contact_GX.h"
 
 using namespace std;
-
-class Contact_GX;
 
 
 class DoublyLinkedList_GX
@@ -112,27 +111,25 @@ public:
 
 
 
+    // Prints the contacts in A-Z order. Time Complexity: O(N)
     void displayAll()
     {
-        if (head == nullptr)  // no list
+        if (head == nullptr)  // empty list
         {
             cout << "No contacts found.\n";
             return;
         }
 
-        Contact_GX* current = head;
+        cout << "\n=== All Contacts (A-Z) ===\n";
 
-        cout << "\n======== All Contacts ========\n"; //in alpha order
-
-        while (current != nullptr)
+        for (Contact_GX* current = head; current != nullptr; current = current->next)
         {
-            cout << "Name: " << current->Name << endl;
-            cout << "Phone: " << current->Phone << endl;
-            cout << "Email: " << current->Email << endl;
-            cout << "\n-----------------------------\n";
-
-            current = current->next;
+            cout << current->Name << " | "
+                 << current->Phone << " | "
+                 << current->Email << '\n';
         }
+
+        cout << "==========================\n";
     }
 
     int getSize()

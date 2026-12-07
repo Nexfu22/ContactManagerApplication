@@ -8,7 +8,18 @@
 using namespace std;
 
 const string FILE_NAME = "contacts.txt";
+const int EXIT_CHOICE = 11;
 
+string trim(const string& text)
+{
+    const string::size_type first = text.find_first_not_of(" \t\r\n");
+    if (first == string::npos)
+        return "";
+    const string::size_type last = text.find_last_not_of(" \t\r\n");
+    return text.substr(first, last - first + 1);
+}
+
+// Reads one line (spaces allowed). A required field is asked again until it is not empty.
 string readLine(const string& prompt, bool required = true)
 {
     string value;
@@ -16,20 +27,24 @@ string readLine(const string& prompt, bool required = true)
     {
         cout << prompt;
         if (!getline(cin, value))
-            return "";
+            return "";          // input closed
 
-        if (!required || value.find_first_not_of(" \t\r\n") != string::npos)
+        value = trim(value);
+        if (!required || !value.empty())
             return value;
 
         cout << "[Error] This field cannot be empty. Try again.\n";
     }
 }
 
+// Returns -1 for anything that is not a single whole number.
+// If the input is closed (Ctrl+D) the program exits instead of looping forever.
 int readMenuChoice()
 {
     string line;
-    cout << "Enter your choice: ";
-    getline(cin, line);
+    cout << "Choice: ";
+    if (!getline(cin, line))
+        return EXIT_CHOICE;
 
     stringstream input(line);
     int choice;
@@ -42,9 +57,9 @@ int readMenuChoice()
 void printContact(const Contact_GX* contact)
 {
     if (!contact) return;
-    cout << "\nName : " << contact->Name
-         << "\nPhone: " << contact->Phone
-         << "\nEmail: " << contact->Email << '\n';
+    cout << "Name: " << contact->Name
+         << " | Phone: " << contact->Phone
+         << " | Email: " << contact->Email << '\n';
 }
 
 bool saveToFile(ContactManager_GX& manager)
@@ -104,7 +119,8 @@ void loadFromFile(ContactManager_GX& manager)
             continue;
         }
 
-        if (manager.addContact(name, phone, email) == Status_GX::OK)
+        // Loading must not be recorded in the undo stack.
+        if (manager.addContact(name, phone, email, false) == Status_GX::OK)
             ++loaded;
         else
             ++skipped;
@@ -117,21 +133,20 @@ void loadFromFile(ContactManager_GX& manager)
 
 void addContact(ContactManager_GX& manager)
 {
-    cout << "\n--- Add Contact ---\n";
-    string name = readLine("Enter name: ");
-    string phone = readLine("Enter phone: ");
-    string email = readLine("Enter email (optional): ", false);
+    string name = readLine("Enter Name: ");
+    string phone = readLine("Enter Phone: ");
+    string email = readLine("Enter Email: ", false);
 
     switch (manager.addContact(name, phone, email))
     {
         case Status_GX::OK:
-            cout << "[Success] Contact added.\n";
+            cout << "[Success] Contact '" << name << "' added.\n";
             break;
         case Status_GX::DUPLICATE_PHONE:
-            cout << "[Error] This phone number already exists.\n";
+            cout << "[Error] A contact with phone " << phone << " already exists.\n";
             break;
         case Status_GX::INVALID_INPUT:
-            cout << "[Error] Name and phone are required.\n";
+            cout << "[Error] Name and phone are required and cannot contain tabs or line breaks.\n";
             break;
         default:
             cout << "[Error] Could not add contact.\n";
@@ -140,89 +155,131 @@ void addContact(ContactManager_GX& manager)
 
 void searchByPhone(ContactManager_GX& manager)
 {
-    cout << "\n--- Search by Phone ---\n";
-    string phone = readLine("Enter phone: ");
-    Contact_GX* result = manager.searchByPhone(phone);
+    string phone = readLine("Enter Phone: ");
+    const Contact_GX* result = manager.searchByPhone(phone);
 
-    if (!result) cout << "[Not Found] No contact with phone: " << phone << '\n';
-    else printContact(result);
+    if (!result)
+    {
+        cout << "[Not Found] No contact with phone: " << phone << '\n';
+        return;
+    }
+
+    cout << "Found -> Name: " << result->Name
+         << " | Phone: " << result->Phone
+         << " | Email: " << result->Email << '\n';
 }
 
 void searchByName(ContactManager_GX& manager)
 {
-    cout << "\n--- Search by Name ---\n";
-    string name = readLine("Enter name: ");
+    string name = readLine("Enter Name: ");
     vector<Contact_GX*> matches = manager.searchByName(name);
 
     if (matches.empty())
     {
-        cout << "[Not Found] No contacts with that name.\n";
+        cout << "[Not Found] No contact with name: " << name << '\n';
         return;
     }
 
-    cout << "[Success] " << matches.size() << " match(es):\n";
+    cout << "--- Match for '" << name << "' ---\n";
     for (const Contact_GX* contact : matches)
         printContact(contact);
+    cout << "----------------------------------------\n";
+}
+
+void searchByPrefix(ContactManager_GX& manager)
+{
+    string prefix = readLine("Enter Name Prefix: ");
+    vector<Contact_GX*> matches = manager.searchByPrefix(prefix);
+
+    if (matches.empty())
+    {
+        cout << "[Not Found] No contact name starts with: " << prefix << '\n';
+        return;
+    }
+
+    cout << "--- Matches for '" << prefix << "' ---\n";
+    for (const Contact_GX* contact : matches)
+        printContact(contact);
+    cout << "----------------------------------------\n";
 }
 
 void updateContact(ContactManager_GX& manager)
 {
-    cout << "\n--- Update Contact ---\n";
-    string oldPhone = readLine("Enter current phone number: ");
+    string oldPhone = readLine("Enter Phone to Update: ");
     cout << "Leave a field empty to keep its current value.\n";
 
-    string newName = readLine("Enter new name: ", false);
-    string newPhone = readLine("Enter new phone: ", false);
-    string newEmail = readLine("Enter new email: ", false);
+    string newName = readLine("Enter New Name: ", false);
+    string newPhone = readLine("Enter New Phone: ", false);
+    string newEmail = readLine("Enter New Email: ", false);
 
-    Status_GX result = manager.updateContact(oldPhone, newName, newPhone, newEmail);
-    switch (result)
+    switch (manager.updateContact(oldPhone, newName, newPhone, newEmail))
     {
         case Status_GX::OK:
             cout << "[Success] Contact updated.\n";
             break;
         case Status_GX::NOT_FOUND:
-            cout << "[Not Found] No contact with that phone number.\n";
+            cout << "[Error] Contact not found.\n";
             break;
         case Status_GX::DUPLICATE_PHONE:
             cout << "[Error] The new phone number is already used.\n";
             break;
         case Status_GX::INVALID_INPUT:
-            cout << "[Error] Invalid input.\n";
+            cout << "[Error] Fields cannot contain tabs or line breaks.\n";
             break;
+        default:
+            cout << "[Error] Could not update contact.\n";
     }
 }
 
 void deleteContact(ContactManager_GX& manager)
 {
-    cout << "\n--- Delete Contact ---\n";
-    string phone = readLine("Enter phone number to delete: ");
+    string phone = readLine("Enter Phone to Delete: ");
     string removedName;
 
     if (manager.removeByPhone(phone, &removedName))
-        cout << "[Success] Deleted contact: " << removedName << '\n';
+        cout << "[Deleted] Removed contact '" << removedName << "'.\n";
     else
-        cout << "[Not Found] No contact with that phone number.\n";
+        cout << "[Error] Contact not found.\n";
+}
+
+void undoLastAction(ContactManager_GX& manager)
+{
+    string description;
+
+    switch (manager.undoLast(description))
+    {
+        case Status_GX::OK:
+            cout << "[Undo] " << description << ".\n";
+            break;
+        case Status_GX::NOTHING_TO_UNDO:
+            cout << "[Info] Nothing to undo.\n";
+            break;
+        case Status_GX::DUPLICATE_PHONE:
+            cout << "[Error] Cannot undo: that phone number is now used by another contact.\n";
+            break;
+        default:
+            cout << "[Error] Cannot undo this action.\n";
+    }
 }
 
 void showMenu()
 {
-    cout << "\n========== Contact Manager ==========\n"
-         << "1. Add Contact\n"
+    cout << "\n1. Add Contact\n"
          << "2. Search by Phone\n"
          << "3. Search by Name\n"
-         << "4. Update Contact\n"
-         << "5. Delete Contact\n"
-         << "6. Display All (A-Z)\n"
-         << "7. Save Contacts\n"
-         << "8. Exit\n"
-         << "=====================================\n";
+         << "4. Search by Name Prefix\n"
+         << "5. Update Contact\n"
+         << "6. Delete Contact\n"
+         << "7. Display All (A-Z)\n"
+         << "8. Undo Last Add/Delete\n"
+         << "9. Recently Viewed Contacts\n"
+         << "10. Save Contacts\n"
+         << "11. Exit\n";
 }
 
 int main()
 {
     ContactManager_GX manager;
-    cout << "Welcome to Contact Manager!\n";
     loadFromFile(manager);
 
     bool running = true;
@@ -236,20 +293,20 @@ int main()
             case 1: addContact(manager); break;
             case 2: searchByPhone(manager); break;
             case 3: searchByName(manager); break;
-            case 4: updateContact(manager); break;
-            case 5: deleteContact(manager); break;
-            case 6:
-                cout << "\n--- All Contacts (A-Z) ---\n";
-                manager.displayAll();
-                break;
-            case 7: saveToFile(manager); break;
-            case 8:
+            case 4: searchByPrefix(manager); break;
+            case 5: updateContact(manager); break;
+            case 6: deleteContact(manager); break;
+            case 7: manager.displayAll(); break;
+            case 8: undoLastAction(manager); break;
+            case 9: manager.displayRecent(); break;
+            case 10: saveToFile(manager); break;
+            case EXIT_CHOICE:
                 saveToFile(manager);
                 cout << "Goodbye!\n";
                 running = false;
                 break;
             default:
-                cout << "[Error] Invalid choice. Enter a number from 1 to 8.\n";
+                cout << "[Error] Invalid choice. Enter a number from 1 to " << EXIT_CHOICE << ".\n";
         }
     }
     return 0;
